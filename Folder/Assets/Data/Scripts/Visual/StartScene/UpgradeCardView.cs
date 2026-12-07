@@ -28,8 +28,8 @@ public class UpgradeCardView : MonoBehaviour
 
     private void UpdateName()
     {
-        cardName.text = Localization.Get(characteristic.Type.ToString());
-
+        if (characteristic != null)
+            cardName.text = Localization.Get(characteristic.Type.ToString());
     }
 
     private void OnEnable()
@@ -57,6 +57,7 @@ public class UpgradeCardView : MonoBehaviour
             upgradeShower[i].sprite = Game.Config.icons.GetUpgraded(characteristic.Level - 1 >= i);
         }
         price.SetValues(null, characteristic.Cost.ToString());
+        CheckBuyAvailibleByMoney();
     }
 
     private void OnDestroy()

@@ -11,7 +11,7 @@ public class RewardAfterRace
     public void GiveReward(int value, float multiplayer)
     {
         var sorted = multiplayers.OrderBy(x => x.Value).ToList();
-        float multiplayerFinal = 0;
+        float multiplayerFinal = 1f;
         foreach (var multy in sorted)
         {
             if(multy.Value >= multiplayer)
@@ -20,7 +20,7 @@ public class RewardAfterRace
                 break;
             }
         }
-        var result = AdRewarder.CalculateResult(value, multiplayerFinal);
+        int result = (int)System.Math.Min(int.MaxValue, (double)value * Mathf.Max(1f, multiplayerFinal));
         Game.Player.wallet.EarnSoft(result - value);
         OnChangeValue?.Invoke(result);
     }

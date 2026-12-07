@@ -23,20 +23,23 @@ public class TrackSaveAndLoad : MonoBehaviour
 
     private void Awake()
     {
-        if(Game.Instance is null)
+        var settings = Race.Settings;
+        if (settings == null || !Game.Instance || !Game.Instance.IsInit)
             return;
-        raceController = RaceControllerCreator.GetController(Race.RaceType);
 
-        if (Race.Settings is null && Controller is not null)
+        SetDayTime(settings.isDay);
+        var info = LoadTrack(settings.trackId);
+        if (info.Count < 2 || info.Where((checkpoint, index) => checkpoint.NumberWay != index + 1).Any())
         {
+            Debug.LogError($"Track {settings.trackId} needs consecutive checkpoints numbered from 1.", this);
             return;
         }
-        SetDayTime(Race.Settings.isDay);
-        var info = LoadTrack(Race.Settings.trackId);
+
+        raceController = RaceControllerCreator.GetController(settings.raceType);
         Controller.Init(
-            SetCar(Race.Settings.carId, info.Last().transform.position, info[0].transform.position, Controller.RaceType),
+            SetCar(settings.carId, info.Last().transform.position, info[0].transform.position),
             info,
-            Race.Settings);
+            settings);
 
         SetUI(raceController.RaceType);
     }
@@ -84,7 +87,7 @@ public class TrackSaveAndLoad : MonoBehaviour
             Instantiate(trans, trackParent).SetSavedData(child);
         }
         var colliders = new List<TrackWay>();
-        foreach (var child in info.GetColliders)
+        foreach (var child in info.GetColliders.OrderBy(checkpoint => checkpoint.WayIndex))
         {
             var obj = Instantiate(Game.Config.ColliderExample, collidersParent);
             obj.SetSavedData(child);
@@ -96,17 +99,15 @@ public class TrackSaveAndLoad : MonoBehaviour
     }
 
 
-    public PrometeoCarController SetCar(string carId, Vector3 spawnPosiition, Vector3 lookAtPosition, RaceType type)
+    private PrometeoCarController SetCar(string carId, Vector3 spawnPosition, Vector3 lookAtPosition)
     {
-        var carData = Instantiate(Game.Config.GetCar(carId).CarReference);
-        carData.Init(Game.Config.statsConfig.GetCarSettings(Race.Settings.carId), GP_Device.IsMobile(), type);
-        carData.transform.position = spawnPosiition;
+        Vector3 direction = lookAtPosition - spawnPosition;
+        direction.y = 0f;
+        var carData = Instantiate(Game.Config.GetCar(carId).CarReference, spawnPosition, Quaternion.LookRotation(direction));
+        carData.Init(Game.Config.statsConfig.GetCarSettings(carId), GP_Device.IsMobile());
 
-        var lookPos = lookAtPosition;
-        carData.transform.LookAt(new Vector3(lookPos.x, carData.transform.position.y, lookPos.z));
-
-        Camera.main.transform.position = carData.transform.position + new Vector3(15, 10, 10);
-        Camera.main.gameObject.AddComponent<CameraFollow>().Init(carData, 2, 5, .5f);
+        if (Camera.main)
+            Camera.main.gameObject.AddComponent<CameraFollow>().Init(carData);
 
         isCarSet = true;
         return carData;

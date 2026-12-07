@@ -1,102 +1,91 @@
-using GamePush;
-using JetBrains.Annotations;
 using System.Collections;
-using System.Collections.Generic;
-using Unity.VisualScripting;
+using GamePush;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 public class Game : MonoBehaviour
 {
-    [SerializeField] private static GameConfig config;
+    private static GameConfig config;
+    private static PlayerProfile player;
 
-    private bool isInit = false;
-    private static Game _instance;
-    private const string PLAYER_DATA = "PLAYER_DATA";
-    public static Game Instance => _instance;
-    public bool IsInit => isInit;
+    public static Game Instance { get; private set; }
+    public bool IsInit { get; private set; }
+    public static GameConfig Config => config ? config : config = Resources.Load<GameConfig>("GameConfig");
 
-
-    public static GameConfig Config 
+    public static PlayerProfile Player
     {
         get
         {
-            if (config == null)
+            if (player == null)
             {
-                config = Resources.Load("GameConfig") as GameConfig;
+                player = SaveAndLoad.LoadPlayer() ?? new PlayerProfile();
+                player.Init();
             }
-            return config;
+            return player;
         }
     }
 
-    private static PlayerProfile playerContainer; 
-    public static PlayerProfile Player {
-        get 
-        {
-            if(playerContainer is not null && playerContainer.IsInited)
-                return playerContainer;
-            else
-            {
-                playerContainer = SaveAndLoad.LoadPlayer();
-                if(playerContainer is null)
-                    playerContainer = new();
-                else if(!playerContainer.IsInited)
-                    playerContainer.Init();
-                return playerContainer;
-            }
-        }
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetSession()
+    {
+        Instance = null;
+        player = null;
+        config = null;
+        Race.SetSettings(null);
     }
 
     private void Awake()
     {
-        if (_instance is null)
-        {
-            _instance = this;
-        }
-        else
+        if (Instance && Instance != this)
         {
             Destroy(gameObject);
+            return;
         }
-        if (!Game.Instance.IsInit && SceneManager.GetActiveScene().name != SceneNames.START_SCENE_SCENE)
+
+        Instance = this;
+        DontDestroyOnLoad(gameObject);
+        if (SceneManager.GetActiveScene().name != SceneNames.START_SCENE_SCENE)
             SceneManager.LoadScene(SceneNames.START_SCENE_SCENE);
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance != this)
+            return;
+
+        player?.rate.Dispose();
+        Instance = null;
     }
 
     public IEnumerator Init()
     {
-        if(Instance is not null && !Instance.IsInit)
-        {
-            yield return null;
-            Player.Init();
-            Player.settings.Init();
-            Player.rate.Init();
-            isInit = true;
-            Localization.SetLanguage(ConverLanguage(GP_Language.Current()));
-        }
+#if !UNITY_EDITOR && UNITY_WEBGL
+        yield return new WaitUntil(() => GP_Init.isReady);
+#endif
+        yield return null;
+        if (IsInit)
+            yield break;
+
+        Player.settings.Init();
+        Player.rate.Init();
+        if (PlayerPrefs.HasKey("Language"))
+            Localization.Load();
+        else
+            Localization.SetLanguage(ConvertLanguage(GP_Language.Current()));
+
+        IsInit = true;
     }
 
-    private SystemLanguage ConverLanguage(Language language)
+    private static SystemLanguage ConvertLanguage(Language language)
     {
-        switch(language)
+        switch (language)
         {
-            case Language.English:
-                return SystemLanguage.English;
-            case Language.French:
-                return SystemLanguage.French;
-            case Language.Italian:
-                return SystemLanguage.Italian;
-            case Language.Russian:
-                return SystemLanguage.Russian;
-            case Language.German:
-                return SystemLanguage.German;
-            case Language.Turkish:
-                return SystemLanguage.Turkish;
-            default:
-                return SystemLanguage.English;
+            case Language.French: return SystemLanguage.French;
+            case Language.Italian: return SystemLanguage.Italian;
+            case Language.Russian: return SystemLanguage.Russian;
+            case Language.German: return SystemLanguage.German;
+            case Language.Turkish: return SystemLanguage.Turkish;
+            default: return SystemLanguage.English;
         }
-    }
-
-    private void OnDataLoad()
-    {
-        Player.Init();
     }
 }

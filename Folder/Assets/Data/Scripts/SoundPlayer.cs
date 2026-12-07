@@ -21,7 +21,7 @@ public class SoundPlayer : MonoBehaviour
 
     private void Awake()
     {
-        if(player is null)
+        if (!player)
         {
             player = this;
             GP_Ads.OnAdsStart += OnAdShow;
@@ -36,20 +36,16 @@ public class SoundPlayer : MonoBehaviour
 
     private void Play(AudioClip music)
     {
+        bool useSecond = firstPlayer.isPlaying;
         firstPlayer.Stop();
         secondPlayer.Stop();
-        currentTrackTime = music.length - timeToChangeTracks;
+        if (!music)
+            return;
 
-        if (firstPlayer.isPlaying)
-        {
-            firstPlayer.clip = music;
-            firstPlayer.Play();
-        }
-        else
-        {
-            secondPlayer.clip = music;
-            secondPlayer.Play();
-        }
+        currentTrackTime = Mathf.Max(0.1f, music.length - timeToChangeTracks);
+        var source = useSecond ? secondPlayer : firstPlayer;
+        source.clip = music;
+        source.Play();
     }
 
     public void PlayMenuMusic()
@@ -70,7 +66,7 @@ public class SoundPlayer : MonoBehaviour
         if (isClipNeedChange < 0 || currentSceneName != SceneManager.GetActiveScene().name)
         {
             currentSceneName = SceneManager.GetActiveScene().name;
-            if (currentSceneName.CompareTo(SceneNames.GARAGE_SCENE_SCENE) != 0)
+            if (currentSceneName == SceneNames.TRACK_SCENE)
                 PlayRaceMusic();
             else
                 PlayMenuMusic();
@@ -79,20 +75,12 @@ public class SoundPlayer : MonoBehaviour
 
     public void SetMusic(bool value)
     {
-        float valueFloat = value ? 0 : -80;
-        mixer.SetFloat("Music", valueFloat);
-        mixer.GetFloat("Music", out float result);
-        Debug.Log($"Music: {result}|{value}|{name}");
-        Game.Player.settings.SetMusic(value);
+        mixer.SetFloat("Music", value ? 0 : -80);
     }
 
     public void SetCarSound(bool value)
     {
-        float valueFloat = value ? 0 : -80;
-        mixer.SetFloat("CarSound", valueFloat);
-        mixer.GetFloat("CarSound", out float result);
-        Debug.Log($"Music: {result}|{value}|{name}");
-        Game.Player.settings.SetCarSoundSound(value);
+        mixer.SetFloat("CarSound", value ? 0 : -80);
     }
 
     private void OnAdShow()
@@ -103,6 +91,16 @@ public class SoundPlayer : MonoBehaviour
     private void OnAdClose(bool value)
     {
         AudioListener.volume = 1;
+    }
+
+    private void OnDestroy()
+    {
+        if (player != this)
+            return;
+
+        GP_Ads.OnAdsStart -= OnAdShow;
+        GP_Ads.OnAdsClose -= OnAdClose;
+        player = null;
     }
 
 }

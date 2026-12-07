@@ -6,15 +6,11 @@ public class TrackWay : MonoBehaviour
     public int NumberWay => numberWay;
 
     public System.Action<int> OnColliderTouched;
-    public System.Action<int> OnTouchColliderCalculate;
 
     private void OnTriggerEnter(Collider other)
     {
-        if(other.transform.TryGetComponent(out PrometeoCarController car))
-        {
+        if (other.attachedRigidbody && other.attachedRigidbody.TryGetComponent<PrometeoCarController>(out _))
             OnColliderTouched?.Invoke(NumberWay);
-            OnTouchColliderCalculate?.Invoke(NumberWay);
-        }
     }
 
     public CollidersCheckers GetSaveData()

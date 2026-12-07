@@ -2,62 +2,59 @@ using GamePush;
 using TMPro;
 using UnityEngine;
 
-
 public class WalletView : MonoBehaviour
 {
     [SerializeField] private TextMeshProUGUI moneyValue;
     [SerializeField] private RectTransform moneyValueRect;
     [SerializeField] private TextMeshProUGUI adReward;
 
+    private Wallet wallet;
+
+    private void Start()
+    {
+        Subscribe();
+    }
+
     private void OnEnable()
     {
-        adReward.text = "+"+Game.Config.AdReward.ToString();
-        Game.Player.wallet.OnCurrencyChanged += UpdateValue;
-        moneyValue.text = Game.Player.wallet.SoftCurrency.ToString();
-        Localization.OnLanguageChange += Refresh;
+        if (Game.Instance && Game.Instance.IsInit)
+            Subscribe();
+    }
+
+    private void Subscribe()
+    {
+        if (wallet != null || !Game.Instance || !Game.Instance.IsInit)
+            return;
+
+        wallet = Game.Player.wallet;
+        wallet.OnCurrencyChanged += UpdateValue;
+        UpdateValue();
+        adReward.text = "+" + Game.Config.AdReward;
     }
 
     private void OnDisable()
     {
-        Game.Player.wallet.OnCurrencyChanged -= UpdateValue;
+        if (wallet == null)
+            return;
+
+        wallet.OnCurrencyChanged -= UpdateValue;
+        wallet = null;
     }
 
     private void Update()
     {
 #if UNITY_EDITOR
         moneyValueRect.gameObject.SetActive(true);
-#endif
-#if !UNITY_EDITOR
+#else
         moneyValueRect.gameObject.SetActive(GP_Ads.IsRewardedAvailable());
 #endif
-
     }
 
-    public void Refresh()
-    {
-        adReward.text = "+" + Game.Config.AdReward.ToString();
-        Localization.OnLanguageChange -= Refresh;
-    }
-
-    private void UpdateValue() => moneyValue.text = Game.Player.wallet.SoftCurrency.ToString();
+    private void UpdateValue() => moneyValue.text = wallet.SoftCurrency.ToString();
 
     public void AddMoney()
     {
-        var instance = Instantiate(Game.Config.views.GetAdLoader);
-
-        GP_Ads.ShowRewarded("",
-        stringData =>
-        {
-            Game.Player.wallet.EarnSoft(Game.Config.AdReward);
-        },
-        () =>
-        {
-            moneyValueRect.gameObject.SetActive(false);
-            instance.gameObject.SetActive(true);
-        },
-        isTrue => 
-        { 
-            Destroy(instance.gameObject);
-        });
+        if (wallet != null)
+            AdRewarder.ShowRewarded(() => Game.Player.wallet.EarnSoft(Game.Config.AdReward));
     }
 }

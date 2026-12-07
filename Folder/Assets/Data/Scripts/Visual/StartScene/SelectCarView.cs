@@ -7,25 +7,24 @@ public class SelectCarView : MonoBehaviour
     [SerializeField] private RewardView priceShower;
 
 
-    public System.Action OnNextCar;
-    public System.Action OnPreviousCar;
     private CarShower showerCars;
     private CarShop shop => Game.Player.carShop;
 
     public void Init(CarShower shower)
     {
         showerCars = shower;
+        SetUICondition();
     }
 
     public void NextCarChoose()
     {
-        OnNextCar?.Invoke();
+        showerCars.NextCarChoose();
         SetUICondition();
     }
 
     public void PreviousCarChoose()
     {
-        OnPreviousCar?.Invoke();
+        showerCars.PreviousCarChoose();
         SetUICondition();
     }
 
@@ -62,10 +61,12 @@ public class SelectCarView : MonoBehaviour
 
     public void SelectTrack()
     {
-        var item = new TrackLoader(showerCars.SelectedCarId);
+        if (!shop.Check(showerCars.SelectedCarId))
+            return;
+
         var instance = Instantiate(Game.Config.views.GetChooseMapSelectView);
         instance.OnClose += () => { gameObject.SetActive(true); };
-        instance.Init(item);
+        instance.Init(showerCars.SelectedCarId);
         gameObject.SetActive(false);
     }
 }

@@ -1,60 +1,41 @@
-using GamePush;
-using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 public class RewardAfterRaceView : MonoBehaviour
 {
-    [SerializeField] private TextMeshProUGUI multiplayer;
     [SerializeField] private Slider slider;
-
     [SerializeField] private RewardAfterRace rewarder;
-    [SerializeField, Range(0,5)] private float speed = .1f;
-    private float selectedValue = 0;
-    private bool isBack = false;
-    private RaceController controller;
+    [SerializeField, Range(0, 5)] private float speed = 0.1f;
+
+    private int baseReward;
+    private float elapsed;
+    private bool claimed;
 
     public RewardAfterRace Rewarder => rewarder;
 
     public void Init(RaceController controller)
     {
-        this.controller = controller;
+        baseReward = controller.EarnedReward;
     }
 
     private void Update()
     {
-        var multipl = isBack ? -1 : 1;
-
-        slider.value += multipl * Time.deltaTime * speed;
-        if(slider.value >= 1)
-        {
-            isBack = true;
-        }
-        else if(slider.value <= 0)
-        {
-            isBack = false;
-        }
+        elapsed += Time.deltaTime * speed;
+        slider.normalizedValue = Mathf.PingPong(elapsed, 1f);
     }
 
     public void GetReward()
     {
-        var instance = Instantiate(Game.Config.views.GetAdLoader);
+        if (claimed || baseReward <= 0)
+            return;
 
-        GP_Ads.ShowRewarded("",
-        stringData =>
+        float selection = slider.value;
+        AdRewarder.ShowRewarded(() =>
         {
-            rewarder.GiveReward(controller.GetEarn(), slider.value);
-        },
-        () =>
-        {
-            gameObject.SetActive(false);
-            instance.gameObject.SetActive(true);
-        },
-        isTrue =>
-        {
-            Destroy(instance.gameObject);
+            claimed = true;
+            rewarder.GiveReward(baseReward, selection);
+            if (this)
+                gameObject.SetActive(false);
         });
     }
-
 }

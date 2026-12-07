@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-//[CreateAssetMenu(fileName = "PlayerProfile", menuName = "ScriptableObjects/PlayerProfile", order = 2)]
 [Serializable]
 public class PlayerProfile
 {
@@ -32,16 +31,12 @@ public class PlayerProfile
     public CarCharacteristics GetCarCharacteristics(string carId) => characteristicsCar.Find(x => x.Id == carId);
     public void Init()
     {
-        if (isInited) 
-            return;
-        else
+        foreach (var car in Game.Config.GetCars)
         {
-            foreach(var car in Game.Config.GetCars)
-            {
+            if (GetCarCharacteristics(car.Id) == null)
                 characteristicsCar.Add(new CarCharacteristics(car.Id));
-            }
-            isInited = true;
         }
+        isInited = true;
     }
 }
 
@@ -50,31 +45,34 @@ public class Wallet
 {
     [SerializeField] private int softCurrency = 0;
     public int SoftCurrency => softCurrency;
-    public System.Action OnCurrencyChanged;
-    public bool SpendSoft(int value)
+    public event Action OnCurrencyChanged;
+
+    internal bool TrySpend(int value)
     {
-        if (CheckSoftEnough(value))
-        { 
-            softCurrency -= value;
-            OnCurrencyChanged?.Invoke();
-            SaveAndLoad.SaveProife();
-            return true;
-        }
-        else
-        {
+        if (!CheckSoftEnough(value))
             return false;
-        }
+
+        softCurrency -= value;
+        return true;
     }
 
     public bool CheckSoftEnough(int value)
     {
-        return softCurrency - value >= 0;
+        return value >= 0 && value <= softCurrency;
     }
 
     public void EarnSoft(int value)
     {
-        softCurrency += value;
-        SaveAndLoad.SaveProife();
+        if (value <= 0)
+            return;
+
+        softCurrency = (int)Math.Min(int.MaxValue, (long)softCurrency + value);
+        CommitChange();
+    }
+
+    internal void CommitChange()
+    {
+        SaveAndLoad.SaveProfile();
         OnCurrencyChanged?.Invoke();
     }
 }
@@ -88,6 +86,7 @@ public class CarCharacteristics
     [SerializeField] private List<CarCharacteristic> characteristics = new List<CarCharacteristic>();
     public string Id => carId;
     public CarCharacteristic[] Characteristics => characteristics.ToArray();
+    public float GetBonus(CharacteristicType type) => characteristics.Find(item => item.Type == type)?.CalculatedPower ?? 0f;
     
     public CarCharacteristics(string id)
     {
@@ -112,28 +111,23 @@ public class CarCharacteristic
     [SerializeField] private float calculatedPower;
     [SerializeField] private string carId;
 
-    private UpgradeCosts info;
-
-    public bool CanUpgrade => Game.Player.wallet.CheckSoftEnough(Cost);
+    public bool CanUpgrade => !IsMaxUpgrade && NextUpgrade != null && Game.Player.wallet.CheckSoftEnough(Cost);
+    private UpgradeCosts NextUpgrade => FindUpgrade(level + 1);
     
-    public int Cost 
-    { 
-        get 
-        { 
-            if(info is null)
-                info = Game.Config.statsConfig.upgradeCosts.Find(x => x.Type == type && x.CarId == carId && x.Level == level + 1);
-            if(info is null)
-                return int.MaxValue;
-            return (int)info.Price; 
-        } 
-    }
+    public int Cost => NextUpgrade is UpgradeCosts upgrade ? (int)upgrade.Price : int.MaxValue;
 
     private const int MAX_LEVEL = 10;
     public bool IsMaxUpgrade => level >= MAX_LEVEL;
     public int Level => level;
     public CharacteristicType Type => type;
     public string CarId => carId;
-    public float CalculatedPower => calculatedPower;
+    public float CalculatedPower => level <= 1 ? 0f : FindUpgrade(level)?.Bonus ?? calculatedPower;
+
+    private UpgradeCosts FindUpgrade(int targetLevel)
+    {
+        return Game.Config.statsConfig.upgradeCosts.Find(entry =>
+            entry.CarId == carId && entry.Level == targetLevel && entry.Type == type);
+    }
 
     public CarCharacteristic(CharacteristicType type, string carId)
     {
@@ -143,14 +137,13 @@ public class CarCharacteristic
     
     public void Upgrade()
     {
-        if (!Game.Player.wallet.SpendSoft((int)info.Price))
+        var upgrade = NextUpgrade;
+        var wallet = Game.Player.wallet;
+        if (IsMaxUpgrade || upgrade == null || !wallet.TrySpend((int)upgrade.Price))
             return;
+
         level++;
-        if(MAX_LEVEL < level)
-            level = MAX_LEVEL;
-        info = Game.Config.statsConfig.upgradeCosts.Find(x => x.Type == type && x.CarId == carId && x.Level == level+1);
-        if(info is not null)
-            calculatedPower = info.Bonus;
-        SaveAndLoad.SaveProife();
+        calculatedPower = upgrade.Bonus;
+        wallet.CommitChange();
     }
 }

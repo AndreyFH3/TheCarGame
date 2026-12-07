@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
-using UnityEngine.Audio;
 
 public class SettingsView : MonoBehaviour
 {
@@ -17,8 +16,8 @@ public class SettingsView : MonoBehaviour
 
     public void Init()
     {
-        carSound.isOn = Game.Player.settings.CarSound;
-        music.isOn = Game.Player.settings.MusicValue;
+        carSound.SetIsOnWithoutNotify(Settings.CarSound);
+        music.SetIsOnWithoutNotify(Settings.MusicValue);
 
         SetGraphicsValues();
 
@@ -31,7 +30,7 @@ public class SettingsView : MonoBehaviour
         }
         languagesValues.AddOptions(options2);
         index = languages.FindIndex(x => x == Localization.Language);
-        languagesValues.value = index;
+        languagesValues.SetValueWithoutNotify(Mathf.Max(0, index));
     }
 
     public void OpenHowToPlay()
@@ -53,7 +52,7 @@ public class SettingsView : MonoBehaviour
             options.Add(new TMP_Dropdown.OptionData(Localization.Get(graphics)));
         }
         graphicsValues.AddOptions(options);
-        graphicsValues.value = graphicsValue;
+        graphicsValues.SetValueWithoutNotify(graphicsValue);
     }
 
     private void OnEnable()
@@ -69,17 +68,19 @@ public class SettingsView : MonoBehaviour
     public void SetMusic(bool value)
     {
         SoundPlayer.Player.SetMusic(value);
-        
+        Settings.SetMusic(value);
     }
 
     public void SetLanguage(int index)
     {
-        Localization.SetLanguage(languages[index]);
+        if (index >= 0 && index < languages.Count)
+            Localization.SetLanguage(languages[index]);
     }
 
     public void SetCarSound(bool value)
     {
         SoundPlayer.Player.SetCarSound(value);
+        Settings.SetCarSoundSound(value);
     }
 
     public void SetGraphics(int value)
@@ -112,29 +113,31 @@ public class Settings
     {
         SoundPlayer.Player.SetMusic(MusicValue);
         SoundPlayer.Player.SetCarSound(CarSound);
-        QualitySettings.SetQualityLevel(graphicsValue);
+        if (graphicsValue >= 0 && graphicsValue < QualitySettings.names.Length)
+            QualitySettings.SetQualityLevel(graphicsValue);
     }
     
     public void SetLastChoosedCar(int value)
     {
         lastChoosedCar = value;
+        SaveAndLoad.SaveProfile();
     }
 
     public void SetGraphics(int value)
     {
         graphicsValue = value;
-        SaveAndLoad.SaveProife();
+        SaveAndLoad.SaveProfile();
     }
 
     public void SetCarSoundSound(bool value)
     {
         carSoundValue = value;
-        SaveAndLoad.SaveProife();
+        SaveAndLoad.SaveProfile();
     }
 
     public void SetMusic(bool value) 
     {
         musicValue = value;
-        SaveAndLoad.SaveProife();
+        SaveAndLoad.SaveProfile();
     }
 }

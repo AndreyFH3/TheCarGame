@@ -77,7 +77,7 @@ public class LeaderboardController : IDisposable
     public void Dispose()
     {
         GP_Leaderboard.OnFetchSuccess -= OnFetchSuccess;
-        GP_Leaderboard.OnFetchError += Error;
+        GP_Leaderboard.OnFetchError -= Error;
         GP_Leaderboard.OnLeaderboardOpen -= OnOpen;
         GP_Leaderboard.OnLeaderboardClose -= OnClose;
     }

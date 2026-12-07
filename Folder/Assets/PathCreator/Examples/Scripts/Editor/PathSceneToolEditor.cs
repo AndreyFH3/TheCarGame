@@ -93,14 +93,11 @@ namespace PathCreation.Examples
             // Try find a path creator in the scene, if one is not already assigned
             if (pathTool.pathCreator == null)
             {
-                if (pathTool.GetComponent<PathCreator>() != null)
+                if (!pathTool.TryGetComponent(out PathCreator creator))
                 {
-                    pathTool.pathCreator = pathTool.GetComponent<PathCreator>();
+                    creator = FindAnyObjectByType<PathCreator>();
                 }
-                else if (FindObjectOfType<PathCreator>())
-                {
-                    pathTool.pathCreator = FindObjectOfType<PathCreator>();
-                }
+                pathTool.pathCreator = creator;
             }
             return pathTool.pathCreator != null;
         }

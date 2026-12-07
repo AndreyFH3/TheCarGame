@@ -9,7 +9,6 @@ public class FinishCanvas : MonoBehaviour
     [SerializeField] private TextMeshProUGUI winText;
     [SerializeField] private RewardView rewardView;
     [SerializeField] private RewardAfterRaceView multiplayer;
-    //[SerializeField] private LeaderboardView leadrboardView;
 
     private RaceController raceController;
     public void Init(RaceController controller)
@@ -20,7 +19,7 @@ public class FinishCanvas : MonoBehaviour
         else if (controller is DriftRaceController drift)
             timeText.text = $"{Localization.Get("Points")}: {Mathf.RoundToInt(drift.DriftPoints)}";
 
-        var reward = controller.GetEarn();
+        var reward = controller.EarnedReward;
         winText.text = reward == 0 ? Localization.Get("lose") : Localization.Get("win");
         SetReward(reward);
         if(reward == 0)
@@ -32,10 +31,13 @@ public class FinishCanvas : MonoBehaviour
             multiplayer.Init(controller);
             multiplayer.Rewarder.OnChangeValue += SetReward;
         }
-        //leadrboardView.Init(controller);
-
     }
 
+    private void OnDestroy()
+    {
+        if (multiplayer)
+            multiplayer.Rewarder.OnChangeValue -= SetReward;
+    }
 
     private void SetReward(int value)
     {

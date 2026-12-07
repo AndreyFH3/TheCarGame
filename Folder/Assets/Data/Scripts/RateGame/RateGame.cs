@@ -11,10 +11,16 @@ public class RateGame
     private float lastTimeShow = 180;
     public void Init()
     {
+        Dispose();
         if (!isRated)
         {
             SceneManager.sceneUnloaded += ShowReward;
         }
+    }
+
+    public void Dispose()
+    {
+        SceneManager.sceneUnloaded -= ShowReward;
     }
 
     public void ShowReward(Scene scene)
@@ -34,16 +40,15 @@ public class RateGame
 
     public void OnReviewResult(int value)//success
     {
-        Game.Player.wallet.EarnSoft(Game.Config.RewardForRate);
-        if (!isRated)
-        {
-            SceneManager.sceneUnloaded += ShowReward;
-        }
+        if (isRated)
+            return;
+
         isRated = true;
+        Dispose();
+        Game.Player.wallet.EarnSoft(Game.Config.RewardForRate);
     }
 
     public void OnReviewClose(string info)//error
     {
-        isRated = true;
     }
 }

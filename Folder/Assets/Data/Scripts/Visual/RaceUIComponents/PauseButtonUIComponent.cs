@@ -1,4 +1,3 @@
-using JetBrains.Annotations;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,7 +13,7 @@ public class PauseButtonUIComponent : RaceUIComponent
 
     public void SetPaused()
     {
-        if (!controller.IsStarted)
+        if (!controller.IsStarted || controller.IsFinished)
             return; 
         controller.SetPaused();
     }
@@ -23,7 +22,7 @@ public class PauseButtonUIComponent : RaceUIComponent
     {
         if (Input.GetKeyDown(KeyCode.Escape))
         {
-            if (!controller.IsStarted)
+            if (!controller.IsStarted || controller.IsFinished)
                 return;
             if (controller.Pause)
                 controller.SetUnpaused();

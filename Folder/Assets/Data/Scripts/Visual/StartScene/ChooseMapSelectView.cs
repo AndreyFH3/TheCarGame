@@ -1,179 +1,121 @@
+using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class ChooseMapSelectView : MonoBehaviour
 {
-    [Header("Scroll")]
     [SerializeField] private MapRaceView mapSpriteReference;
     [SerializeField] private RectTransform contentPanel;
     [SerializeField] private HorizontalLayoutGroup hlg;
     [SerializeField] private ScrollRect scrollRect;
-
-    [Range(0, 100)]
-    [SerializeField] private float snapForce = 10;
-    [SerializeField] private float space = 10;
-    [Header("Buy Map")]
+    [SerializeField] private float snapForce = 10f;
     [SerializeField] private RectTransform buttonsToRace;
     [SerializeField] private RewardView priceShower;
 
+    private string[] trackIds;
+    private string carId;
+    private int selectedIndex = -1;
+    private float cardStep;
+    private float cardWidth;
 
-    private float snapSpeed;
-    private float width;
-    public int CurrentItem { 
-        get => currentItem;
-        protected set
+    private MapShop Shop => Game.Player.mapShop;
+    public Action OnClose;
+
+    public void Init(string selectedCarId)
+    {
+        carId = selectedCarId;
+        trackIds = Game.Config.GetTrackIds().ToArray();
+        cardWidth = ((RectTransform)mapSpriteReference.transform).rect.width;
+        cardStep = Mathf.Max(1f, cardWidth + hlg.spacing);
+        foreach (var trackId in trackIds)
         {
-            if (currentItem != value)
-            {
-                Debug.Log(value);
-                currentItem = value;
-            }
+            var card = Instantiate(mapSpriteReference, contentPanel);
+            card.SetMapImage(Game.Config.GetTrack(trackId).MapSprite);
         }
+
+        mapSpriteReference.gameObject.SetActive(false);
+        SelectNearestCard();
+        RefreshMap();
     }
 
-    private MapShop mapShop => Game.Player.mapShop;
-
-    private void CheckMap()
+    private void LateUpdate()
     {
-        if (CurrentItem - 1 < 0 && Game.Config.GetTrackIds().Count >= CurrentItem)
+        if (trackIds == null || trackIds.Length == 0)
             return;
-        if (mapShop.Check(Game.Config.GetTrackIds()[CurrentItem - 1]))
-        {
-            buttonsToRace.gameObject.SetActive(true);
-            priceShower.gameObject.SetActive(false); 
-        }
+
+        int previousIndex = selectedIndex;
+        SelectNearestCard();
+        if (selectedIndex != previousIndex)
+            RefreshMap();
+
+        // The Scroll EventTrigger disables this component while the user is dragging.
+        if (scrollRect.velocity.sqrMagnitude > 200f * 200f)
+            return;
+
+        var viewport = scrollRect.viewport ? scrollRect.viewport : (RectTransform)scrollRect.transform;
+        var position = contentPanel.anchoredPosition;
+        float firstCenter = hlg.padding.left + cardWidth * 0.5f;
+        float availableScroll = Mathf.Max(0f, contentPanel.rect.width - viewport.rect.width);
+        float offset = Mathf.Clamp(firstCenter + selectedIndex * cardStep - viewport.rect.width * 0.5f,
+            0f, availableScroll);
+        float target = -viewport.rect.width * 0.5f - offset;
+        if (Mathf.Abs(target - position.x) < 0.5f)
+            position.x = target;
         else
-        {
-            priceShower.SetValues(null, Game.Config.statsConfig.GetMapPrice(Game.Config.GetTrackIds()[CurrentItem - 1]).ToString());
-            buttonsToRace.gameObject.SetActive(false);
-            priceShower.gameObject.SetActive(true);
-        }
+            position.x = Mathf.Lerp(position.x, target, snapForce * Time.unscaledDeltaTime);
+        scrollRect.velocity = Vector2.zero;
+        contentPanel.anchoredPosition = position;
+    }
+
+    private void SelectNearestCard()
+    {
+        if (trackIds.Length == 0)
+            return;
+
+        float distanceFromFirst = -contentPanel.anchoredPosition.x - hlg.padding.left - cardWidth * 0.5f;
+        selectedIndex = Mathf.Clamp(Mathf.RoundToInt(distanceFromFirst / cardStep), 0, trackIds.Length - 1);
+    }
+
+    private void RefreshMap()
+    {
+        bool hasSelection = selectedIndex >= 0;
+        bool owned = hasSelection && Shop.Check(trackIds[selectedIndex]);
+        buttonsToRace.gameObject.SetActive(owned);
+        priceShower.gameObject.SetActive(hasSelection && !owned);
+        if (hasSelection && !owned)
+            priceShower.SetValues(null, Game.Config.statsConfig.GetMapPrice(trackIds[selectedIndex]).ToString());
     }
 
     public void BuyMap()
     {
-        mapShop.TryBuy(Game.Config.GetTrackIds()[CurrentItem - 1]);
+        if (selectedIndex >= 0 && Shop.TryBuy(trackIds[selectedIndex]))
+            RefreshMap();
     }
 
-    private int currentItem;
-    public bool IsSnapped { get; private set; }
+    public void StartCircleRace() => StartRace(RaceType.defaultRace);
+    public void StartDriftRace() => StartRace(RaceType.driftRace);
 
-    private TrackLoader trackLoader;
-
-    public System.Action OnClose;
-
-    public void Init(TrackLoader loder)
+    private void StartRace(RaceType mode)
     {
-        IsSnapped = false;
-        var widthComponentSetter = mapSpriteReference.transform as RectTransform;
-        if(widthComponentSetter != null )
+        if (selectedIndex < 0 || !Shop.Check(trackIds[selectedIndex]))
+            return;
+
+        var track = Game.Config.GetTrack(trackIds[selectedIndex]);
+        Race.SetSettings(new DefaultRaceSettings
         {
-            width = widthComponentSetter.rect.width;
-        }
-
-        trackLoader = loder;
-        var tracks = Game.Config.GetTrackIds();
-        for (int i = 0; i < tracks.Count; i++)
-        {
-            var instance = Instantiate(mapSpriteReference, contentPanel);
-            instance.SetMapImage(Game.Config.GetTrack(tracks[i]).MapSprite);
-        }
-        mapSpriteReference.gameObject.SetActive(false);        
-    }
-
-    private void Update()
-    {
-        CurrentItem = Mathf.RoundToInt((-contentPanel.localPosition.x + 500) / (width + hlg.spacing));
-
-        if (scrollRect.velocity.magnitude < 200 && !IsSnapped)
-        {
-            scrollRect.velocity = Vector2.zero;
-            snapSpeed += snapForce * Time.deltaTime;
-
-            contentPanel.localPosition = new Vector3(
-                Mathf.MoveTowards(contentPanel.localPosition.x, 750 - (currentItem * (width + hlg.spacing)), snapSpeed),
-                contentPanel.localPosition.y,
-                contentPanel.localPosition.z
-                );
-
-            if (contentPanel.localPosition.x ==  -750 - (currentItem * (width + hlg.spacing)))
-            {
-                IsSnapped = true;
-            }
-        }
-
-        else if (scrollRect.velocity.magnitude > 200)
-        {
-            IsSnapped = false;
-            snapSpeed = 0;
-        }
-        CheckMap();
-    }
-
-    public void StartCircleRace()
-    {
-        trackLoader.StartCirlceRace(Game.Config.GetTrackIds()[CurrentItem - 1]);
-    }
-    public void StartDriftRace()
-    {
-        trackLoader.StartDriftRace(Game.Config.GetTrackIds()[CurrentItem - 1]);
+            carId = carId,
+            trackId = track.Id,
+            reward = track.RaceReward,
+            raceType = mode,
+            laps = track.Circles
+        });
+        SceneManager.LoadScene(SceneNames.TRACK_SCENE);
     }
 
     public void Close()
     {
         OnClose?.Invoke();
         Destroy(gameObject);
-    }
-}
-
-
-
-[System.Serializable]
-public class TrackLoader
-{
-    private string CarId { get; set; }
-
-    public TrackLoader(string carId)
-    {
-        SetCarId(Game.Config.GetCar(carId));
-    }
-
-    public void SetCarId(GameConfig.Car carInfo)
-    {
-        if(carInfo is not null)
-            CarId = carInfo.Id;
-    }
-
-    public void StartCirlceRace(string raceId)
-    {
-        var settings = new CircleRaceSettings()
-        {
-            isDay = false,
-            carId = CarId,
-            trackId = raceId,
-            raceType = RaceType.defaultRace
-        };
-        var c = Game.Config.GetTrack(raceId);
-        settings.reward = c.RaceReward;
-        settings.cirlces = c.Circles;
-        Race.SetSettings(settings);
-        SceneManager.LoadScene(2);
-    }
-
-    public void StartDriftRace(string raceId)
-    {
-        var settings = new DriftRaceSettings()
-        {
-            isDay = false,
-            carId = CarId,
-            trackId = raceId,
-            raceType = RaceType.driftRace
-        };
-        var c = Game.Config.GetTrack(raceId);
-        settings.reward = c.RaceReward;
-        settings.cirlces = c.Circles;
-        Race.SetSettings(settings);
-        SceneManager.LoadScene(2);
     }
 }

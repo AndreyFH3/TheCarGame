@@ -7,7 +7,7 @@ using UnityEngine;
 public class LocalizationCollector : ScriptableObject
 {
     public List<LanguageCollection> localizaions;
-    public Dictionary<Language, Dictionary<string, string>> languages;
+    [System.NonSerialized] public Dictionary<Language, Dictionary<string, string>> languages;
 
     [Button]
     public void CreateCollection()

@@ -11,7 +11,7 @@ public class CheckHowToPlay : MonoBehaviour
 
     public void OpenHowToPlay()
     {
-        if (Game.Player.IsInited && !Game.Player.isShowedHowTo)
+        if (Game.Instance && Game.Instance.IsInit && !Game.Player.isShowedHowTo)
             Instantiate(Game.Config.views.GetHowToPlayView);
     }
 }

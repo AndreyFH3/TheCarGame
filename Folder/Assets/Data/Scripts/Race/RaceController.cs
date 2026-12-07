@@ -1,336 +1,178 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
-using System.Linq;
+using UnityEngine.SceneManagement;
 
-[System.Serializable]
 public abstract class RaceController
 {
+    private int checkpointCount;
+    private int lastCheckpoint;
+    private bool wrongWay;
+    private float startTime;
+    private float finishTime;
+
     public abstract RaceType RaceType { get; }
-    public abstract bool Pause { get; protected set; }
-    public virtual bool IsStarted { get; protected set; }
-    public float StartTime { get; protected set; }
-    public abstract float RaceTime { get; }
-    public List<TrackWay> TrackWays { get; protected set; }
-    public float distanceToNextCheckPoint { get; protected set; } = float.MaxValue;
-    public float distanceWrongDirection { get; protected set; } 
-    public float distanceBetweenWrongAndLastCorrect { get; protected set; } 
-    public int lastPointIndex { get; protected set; } = -1;
-    
-    public System.Action OnFinish;
-    public System.Action<bool> OnPlayerWrongWay;
+    public bool Pause { get; private set; }
+    public bool IsStarted { get; private set; }
+    public bool IsFinished { get; private set; }
+    public float RaceTime => IsFinished ? finishTime : IsStarted ? Time.time - startTime : 0f;
+    public int Laps { get; private set; }
+    public int CurrentLap { get; private set; } = 1;
+    public int EarnedReward { get; private set; }
+    public PrometeoCarController CarController { get; private set; }
+    public DefaultRaceSettings RaceSettings { get; private set; }
 
-    public bool isWrongWay { get; protected set; } = true;
-    public float TimeWrongDistance { get; protected set; } = 10f;
-    public float timeWrongDistance = 0f;
+    public event Action<int> OnLapChanged;
+    public event Action<bool> OnPlayerWrongWay;
 
-    public float TimeCorrectInWrongDistance { get; protected set; } = 3f;
-    public float timeCorrectInWrongDistance = 0f;
+    public virtual void Init(PrometeoCarController car, List<TrackWay> checkpoints, DefaultRaceSettings settings)
+    {
+        CarController = car;
+        RaceSettings = settings;
+        Laps = Mathf.Max(1, settings.laps);
+        checkpointCount = checkpoints.Count;
+        lastCheckpoint = checkpointCount;
+        foreach (var checkpoint in checkpoints)
+            checkpoint.OnColliderTouched += OnControlPointPassed;
 
-    protected int lastPassedPoint = -1;
-    protected int lastWrongPassedPoint = -1;
-
-    public PrometeoCarController CarController { get; protected set; }
-    public DefaultRaceSettings RaceSettings => settings;
-    protected DefaultRaceSettings settings;
-
-    public virtual void Init(PrometeoCarController carController, List<TrackWay> countedCollider, DefaultRaceSettings settings) 
-    { 
-        CarController = carController; 
-        TrackWays = countedCollider; 
-        this.settings = settings;
-        lastPassedPoint = TrackWays.Count - 1;
-        TrackWays.ForEach(x => x.OnTouchColliderCalculate += CalculatePosition);
-
-        var characteristics = Game.Player.GetCarCharacteristics(settings.carId);
-        CarController.maxSpeed += (int)characteristics.Characteristics.ToList().Find(x => x.Type == CharacteristicType.speed).CalculatedPower;
-        CarController.accelerationMultiplier += (int)characteristics.Characteristics.ToList().Find(x => x.Type == CharacteristicType.boost).CalculatedPower;
-        CarController.handbrakeDriftMultiplier = characteristics.Characteristics.ToList().Find(x => x.Type == CharacteristicType.controllability).CalculatedPower;
+        var upgrades = Game.Player.GetCarCharacteristics(settings.carId);
+        CarController.maxSpeed += (int)upgrades.GetBonus(CharacteristicType.speed);
+        CarController.accelerationMultiplier += (int)upgrades.GetBonus(CharacteristicType.boost);
+        CarController.steeringSpeed += upgrades.GetBonus(CharacteristicType.controllability) * 0.3f;
+        CarController.SetDrivingEnabled(false);
     }
-    
+
     public void StartRace()
     {
+        if (IsStarted)
+            return;
+
+        startTime = Time.time;
         IsStarted = true;
-        StartTime = Time.time;
+        CarController.SetDrivingEnabled(true);
     }
 
-
-    public void FinishRace()
+    public void OnControlPointPassed(int checkpoint)
     {
+        if (!IsStarted || Pause || IsFinished || checkpoint == lastCheckpoint)
+            return;
 
+        int expected = lastCheckpoint % checkpointCount + 1;
+        bool outOfOrder = checkpoint != expected;
+        if (wrongWay != outOfOrder)
+        {
+            wrongWay = outOfOrder;
+            OnPlayerWrongWay?.Invoke(wrongWay);
+        }
+
+        if (outOfOrder)
+            return;
+
+        lastCheckpoint = checkpoint;
+        if (checkpoint != checkpointCount)
+            return;
+
+        if (CurrentLap == Laps)
+        {
+            Finish();
+            return;
+        }
+
+        CurrentLap++;
+        OnLapChanged?.Invoke(CurrentLap);
     }
 
-    public abstract void OnControlPointPassed(int ind);
-    public virtual void SetPaused() 
-    { 
+    protected bool CanScore => IsStarted && !Pause && !IsFinished && !wrongWay;
+
+    public void SetPaused()
+    {
+        if (IsFinished)
+            return;
+
         Pause = true;
-        Time.timeScale = 0.0f;
+        CarController.SetDrivingEnabled(false);
+        Time.timeScale = 0f;
     }
 
-    public virtual void SetUnpaused() 
-    { 
+    public void SetUnpaused()
+    {
         Pause = false;
-        Time.timeScale = 1.0f;
+        CarController.SetDrivingEnabled(IsStarted && !IsFinished);
+        Time.timeScale = 1f;
     }
 
-    protected virtual void Finish() 
+    public void ExitRace()
     {
-        CarController.enabled = false;
-        OnFinish?.Invoke();
-        SaveAndLoad.SaveProife();
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneNames.GARAGE_SCENE_SCENE);
     }
 
-    private void CalculatePosition(int counted)
+    private void Finish()
     {
-        var isCorrectNow = true;
-        if(IsMovingForward(counted))
-        {
-            isWrongWay = false;
-        }
-        else
-        {
-            isWrongWay = true;
-
-            if (lastWrongPassedPoint - 1 == counted || counted == TrackWays.Count)
-            {
-                isCorrectNow = false;
-            }
-            lastWrongPassedPoint = counted;
-        }   
-        /*
-        if (lastPointIndex != counted)
-        {
-            lastPointIndex = counted;
-            distanceToNextCheckPoint = float.MaxValue;
-        }
-        if (counted >= TrackWays.Count)
-            counted = 0;
-
-        var distance = Vector3.Distance(TrackWays[counted].transform.position, CarController.transform.position);
-        if (distance <= distanceToNextCheckPoint)
-        {
-            timeWrongDistance = 0;
-            isWrongWay = false;
-            distanceToNextCheckPoint = distance;
-            Debug.Log(isWrongWay);
-        }
-
-        else
-        {
-            if (distance + 200 >= distanceToNextCheckPoint)
-            {
-                timeWrongDistance += Time.fixedDeltaTime;
-            }
-            if(timeWrongDistance >= TimeWrongDistance)
-            {
-                distanceWrongDirection = distance;
-                if(distanceBetweenWrongAndLastCorrect > distanceWrongDirection - distanceToNextCheckPoint)
-                {
-                    timeCorrectInWrongDistance += Time.deltaTime;
-                    if(timeCorrectInWrongDistance >= TimeCorrectInWrongDistance)
-                    {
-                        distanceToNextCheckPoint = distance;
-                        timeCorrectInWrongDistance = 0;
-                    }
-                }
-
-                distanceBetweenWrongAndLastCorrect = distanceWrongDirection - distanceToNextCheckPoint;
-                isWrongWay = true;
-                Debug.Log(isWrongWay);
-            }
-        } 
-    */
-        OnPlayerWrongWay?.Invoke(!isCorrectNow);
-        bool IsMovingForward(int currentCheckpointIndex)
-        {
-            // Если текущая точка больше последней, то двигаемся вперед
-            if (currentCheckpointIndex == lastPassedPoint)
-            {
-                return true;
-            }
-
-            // Если текущая точка - 0, а последняя точка - это последний чекпоинт, то игрок завершает круг
-            if (currentCheckpointIndex == TrackWays.Count && lastPassedPoint == 0)
-            {
-                return true;
-            }
-
-            // В остальных случаях игрок движется назад
-            return false;
-        }
+        finishTime = RaceTime;
+        IsFinished = true;
+        CarController.SetDrivingEnabled(false);
+        EarnedReward = CalculateReward();
+        Game.Player.wallet.EarnSoft(EarnedReward);
+        var view = UnityEngine.Object.Instantiate(Game.Config.views.GetFinishCanvas);
+        view.Init(this);
     }
 
-
-    public virtual void ExitRace() { UnityEngine.SceneManagement.SceneManager.LoadScene(1); Time.timeScale = 1; Pause = true; }
-
-    public abstract int GetEarn();
+    protected abstract int CalculateReward();
 }
-[System.Serializable]
+
 public class CircleRaceController : RaceController
 {
-    public override bool Pause { get; protected set; }
-    public override RaceType RaceType { get; } = RaceType.defaultRace;
-    public override float RaceTime  => Time.time - StartTime;
-    private int laps = 1;
-    private int passedLaps = 0;
-    public int Laps => laps;
-    private TrackInfo times;
-    protected CircleRaceSettings Settings => (CircleRaceSettings)settings;
+    public override RaceType RaceType => RaceType.defaultRace;
 
-    public System.Action<int> OnLapPassed;
-
-    public override void ExitRace()
+    protected override int CalculateReward()
     {
-        base.ExitRace();
-    }
-
-    public override void Init(PrometeoCarController carController, List<TrackWay> countedCollider , DefaultRaceSettings settings)
-    {
-        base.Init(carController, countedCollider, settings);
-        for (int i = 0; i < TrackWays.Count; i++)
-        {
-            TrackWays[i].OnColliderTouched += OnControlPointPassed;
-        }
-        times = Game.Config.statsConfig.GetTrackTimes(Settings.trackId);
-        laps = Settings.cirlces;
-    }
-
-    public override void OnControlPointPassed(int ind)
-    {
-        if (lastPassedPoint + 1 == TrackWays.Count)
-        {
-            lastPassedPoint = 0;
-            if (passedLaps >= laps)
-            {
-                Finish();
-                return;
-            }
-            else
-            {
-                passedLaps++;
-                OnLapPassed?.Invoke(passedLaps);
-            }
-        }
-        else if (lastPassedPoint + 1 == ind)
-        {
-            lastPassedPoint = ind;
-        }
-    }
-
-    protected override void Finish()
-    {
-        base.Finish();
-        Game.Player.wallet.EarnSoft(GetEarn());
-        var instance = GameObject.Instantiate(Game.Config.views.GetFinishCanvas);
-        instance.Init(this);
-    }
-
-    public override int GetEarn()
-    {
-        if (times.ThreeStar >= RaceTime)
-        {
-            return Settings.reward.AmountThree;
-        }
-        else if (times.TwoStar >= RaceTime)
-        {
-            return Settings.reward.AmountTwo;
-        }
-        else 
-            return Settings.reward.AmountOne;
+        var times = Game.Config.statsConfig.GetTrackTimes(RaceSettings.trackId);
+        var reward = RaceSettings.reward;
+        if (RaceTime <= times.ThreeStar)
+            return reward.AmountThree;
+        if (RaceTime <= times.TwoStar)
+            return reward.AmountTwo;
+        return reward.AmountOne;
     }
 }
 
-[System.Serializable]
 public class DriftRaceController : RaceController
 {
-    private float driftPoints;
     public override RaceType RaceType => RaceType.driftRace;
-    private int passedLaps = 1;
-    private TrackInfo trackInfo;
-    private int laps = 1;
+    public float DriftPoints { get; private set; }
+    public event Action<float> OnDrift;
 
-    public override float RaceTime => Time.time - StartTime;
-    public override bool Pause { get; protected set; }
-    public int Laps => laps;
-    public float DriftPoints => driftPoints;
-    private DriftRaceSettings Settings => (DriftRaceSettings)settings;
-
-    public System.Action<float> OnDrift;
-    public System.Action<int> OnLapPassed;
-
-    public override void Init(PrometeoCarController carController, List<TrackWay> countedCollider, DefaultRaceSettings settings)
+    public override void Init(PrometeoCarController car, List<TrackWay> checkpoints, DefaultRaceSettings settings)
     {
-        base.Init(carController, countedCollider, settings);
-        carController.OnDrift += CalculatePoints;
-        for (int i = 0; i < TrackWays.Count; i++)
-        {
-            TrackWays[i].OnColliderTouched += OnControlPointPassed;
-        }
-        trackInfo = Game.Config.statsConfig.GetTrackPoints(Settings.trackId);
-        laps = Settings.cirlces;
+        base.Init(car, checkpoints, settings);
+        car.OnDrift += CalculatePoints;
     }
 
-    public void CalculatePoints()
+    private void CalculatePoints()
     {
-        if (Pause || isWrongWay)
+        if (!CanScore)
             return;
-        driftPoints += CarController.carSpeed;
+
+        // Preserve the scoring scale at Unity's original 50 Hz physics step.
+        DriftPoints += CarController.carSpeed * (Time.fixedDeltaTime / 0.02f);
         OnDrift?.Invoke(DriftPoints);
     }
 
-    public override int GetEarn()
+    protected override int CalculateReward()
     {
-        if(driftPoints >= trackInfo.ThreeStar)
-        {
-            return Settings.reward.AmountThree;
-        }
-        else if(driftPoints >= trackInfo.TwoStar)
-        {
-            return Settings.reward.AmountTwo;
-        }
-        else if (driftPoints >= trackInfo.OneStar)
-        {
-            return Settings.reward.AmountOne;
-        }
-        else
-        {
-            return 0;
-        }
-    }
-    protected override void Finish()
-    {
-        base.Finish();
-        Game.Player.wallet.EarnSoft(GetEarn());
-        var instance = GameObject.Instantiate(Game.Config.views.GetFinishCanvas);
-        instance.Init(this);
-    }
-
-    public override void OnControlPointPassed(int ind)
-    {
-        if (ind < 0)
-            ind = 0;
-
-        else if (ind >= TrackWays.Count)
-        {
-            //вот тут надо как то переделать систему подсчета
-
-            if (passedLaps >= laps)
-            {
-                Finish();
-                return;
-            }
-            else
-            {
-                passedLaps++;
-                OnLapPassed?.Invoke(passedLaps);
-                ind = 0;
-            }
-        }
-        lastPassedPoint = ind;
+        var points = Game.Config.statsConfig.GetTrackPoints(RaceSettings.trackId);
+        var reward = RaceSettings.reward;
+        if (DriftPoints >= points.ThreeStar)
+            return reward.AmountThree;
+        if (DriftPoints >= points.TwoStar)
+            return reward.AmountTwo;
+        return DriftPoints >= points.OneStar ? reward.AmountOne : 0;
     }
 }
 
-
 public enum RaceType { defaultRace = 1, driftRace = 2 }
+
 public static class RaceControllerCreator
 {
     public static RaceController GetController(RaceType race)
@@ -342,8 +184,7 @@ public static class RaceControllerCreator
             case RaceType.driftRace:
                 return new DriftRaceController();
             default:
-                Debug.LogError($"{race} is not implemented!");
-                return null;
+                throw new ArgumentOutOfRangeException(nameof(race), race, "Unknown race mode.");
         }
     }
 }

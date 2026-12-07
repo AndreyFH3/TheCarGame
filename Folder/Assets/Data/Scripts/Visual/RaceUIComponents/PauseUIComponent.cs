@@ -23,7 +23,7 @@ public class PauseUIComponent : RaceUIComponent
     {
         Race.SetSettings(controller.RaceSettings);
         Time.timeScale = 1;
-        SceneManager.LoadScene(2);    
+        SceneManager.LoadScene(SceneNames.TRACK_SCENE);
     }
 
     public void SetUnpaused()

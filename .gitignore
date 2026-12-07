@@ -70,3 +70,7 @@ crashlytics-build.properties
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# Local Google service-account credentials
+/Folder/Assets/racinggameyg-c54aff12948d.json
+/Folder/Assets/racinggameyg-c54aff12948d.json.meta

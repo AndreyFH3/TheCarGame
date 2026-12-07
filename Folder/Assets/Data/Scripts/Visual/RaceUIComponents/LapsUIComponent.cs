@@ -3,35 +3,24 @@ using UnityEngine;
 
 public class LapsUIComponent : RaceUIComponent
 {
-    [SerializeField] TextMeshProUGUI lapsText;
-    private CircleRaceController controllerCircle;
-    private DriftRaceController controllerDrift;
-    public override void Init(RaceController controller)
-    {
-        if(controller is not null)
-        {
-            if (controller is CircleRaceController raceController)
-            {
-                this.controllerCircle = raceController;
-                this.controllerCircle.OnLapPassed += CircleRace;
-                CircleRace(1);
-            }
-            else if (controller is DriftRaceController raceController2)
-            {
-                this.controllerDrift = raceController2;
-                this.controllerDrift.OnLapPassed += DriftRace;
-                DriftRace(1);
+    [SerializeField] private TextMeshProUGUI lapsText;
+    private RaceController controller;
 
-            }
-        }
+    public override void Init(RaceController raceController)
+    {
+        controller = raceController;
+        controller.OnLapChanged += ShowLap;
+        ShowLap(controller.CurrentLap);
     }
 
-    private void CircleRace(int lap)
+    private void OnDestroy()
     {
-        lapsText.text = $"{Localization.Get("Lap")}: {lap}/{controllerCircle.Laps}";
+        if (controller != null)
+            controller.OnLapChanged -= ShowLap;
     }
-    private void DriftRace(int lap)
+
+    private void ShowLap(int lap)
     {
-        lapsText.text = $"{Localization.Get("Lap")}: {lap}/{controllerDrift.Laps}";
+        lapsText.text = $"{Localization.Get("Lap")}: {lap}/{controller.Laps}";
     }
 }

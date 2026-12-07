@@ -11,10 +11,10 @@ public class CarShop : Shop
     public override bool TryBuy(string carId)
     {
         var price = Game.Config.statsConfig.GetCarPrice(carId);
-        if (wallet.SpendSoft(price))
+        if (price != int.MaxValue && !Check(carId) && wallet.TrySpend(price))
         {
             carIds.Add(carId);
-            SaveAndLoad.SaveProife();
+            wallet.CommitChange();
             return true;
         }
         return false;
@@ -37,10 +37,10 @@ public class MapShop : Shop
     public override bool TryBuy(string mapId)
     {
         var price = Game.Config.statsConfig.GetMapPrice(mapId);
-        if (wallet.SpendSoft(price))
+        if (price != int.MaxValue && !Check(mapId) && wallet.TrySpend(price))
         {
             mapsIds.Add(mapId);
-            SaveAndLoad.SaveProife();
+            wallet.CommitChange();
             return true;
         }
         return false;
@@ -53,6 +53,7 @@ public class MapShop : Shop
     }
 }
 
+[System.Serializable]
 public abstract class Shop
 {
     public abstract bool TryBuy(string id);

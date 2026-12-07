@@ -11,20 +11,26 @@ public class CarShower : MonoBehaviour
     
     void Start()
     {
-        foreach (var car in Cars)
+        if (!Game.Instance || !Game.Instance.IsInit)
+            return;
+
+        var cars = Cars;
+        if (cars.Length == 0)
+        {
+            Debug.LogError("No cars are configured in GameConfig.", this);
+            return;
+        }
+
+        foreach (var car in cars)
         {
             var instance = Instantiate(car.CardModel, carSpawnPoint);
             carsTransforms.Add(car.Id, instance);
             instance.SetActive(false);
         }
-        currentCarId = Game.Player.settings.LastChoosedCar;
-        if(currentCarId == -1) 
-            currentCarId = 0;
-        carsTransforms[Cars[currentCarId].Id].SetActive(true);
+        currentCarId = Mathf.Clamp(Game.Player.settings.LastChoosedCar, 0, cars.Length - 1);
+        carsTransforms[cars[currentCarId].Id].SetActive(true);
         var instanceView = Instantiate(Game.Config.views.GetSelectCarView);
         instanceView.Init(this);
-        instanceView.OnNextCar += NextCarChoose;
-        instanceView.OnPreviousCar += PreviousCarChoose;
     }
 
     public void NextCarChoose()

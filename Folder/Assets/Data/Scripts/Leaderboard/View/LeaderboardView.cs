@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -8,12 +7,10 @@ public class LeaderboardView : MonoBehaviour
     [SerializeField] private RectTransform parentCards;
     
     private LeaderboardController leaderboard;
-    private RaceController controller;
     private List<LeaderboardPlayerView> cards = new List<LeaderboardPlayerView>();
 
     public void Init(RaceController controller)
     {
-        this.controller = controller;
         template.gameObject.SetActive(false);
         leaderboard = new LeaderboardController(controller, this);
         leaderboard.OnDataGet += CreateLeaders;
@@ -35,6 +32,9 @@ public class LeaderboardView : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (leaderboard == null)
+            return;
+
         leaderboard.OnDataGet -= CreateLeaders;
         leaderboard.Dispose();
     }
